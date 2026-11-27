@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library Management System</title>
+<style>
+  :root {
+    --bg: #eef2f6;
+    --panel: #ffffff;
+    --ink: #14213d;
+    --muted: #5b6678;
+    --line: #d5dce6;
+    --accent: #1f5f8b;
+    --available: #2f7d4f;
+    --issued: #b7791f;
+    --danger: #a4343a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 {
+    font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+    font-size: clamp(1.9rem, 4vw, 2.6rem);
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+  }
+  .sub { margin: 0 0 28px; color: var(--muted); max-width: 60ch; }
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  h2 { font-size: 1.05rem; margin: 0 0 14px; }
+  label { display: block; font-size: 0.9rem; font-weight: 600; margin: 12px 0 4px; }
+  input[type="text"] {
+    width: 100%; padding: 10px 12px; font: inherit; color: inherit;
+    background: #fff; border: 1px solid var(--line); border-radius: 6px;
+  }
+  input[type="text"]:focus-visible, button:focus-visible { outline: 3px solid #8bb8d8; outline-offset: 1px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 14px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.small { padding: 4px 10px; font-size: 0.85rem; }
+  button.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; margin-top: 16px; }
+  #msg { min-height: 1.4em; margin: 14px 0 0; font-size: 0.92rem; color: var(--muted); }
+  #msg.ok { color: var(--available); }
+  #msg.err { color: var(--danger); }
+  .tools { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tools input { flex: 1; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 520px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+  td.actions { white-space: nowrap; display: flex; gap: 6px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+  .status::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: currentColor; }
+  .status.available { color: var(--available); }
+  .status.issued { color: var(--issued); }
+  .empty { color: var(--muted); padding: 22px 8px; }
+  .count { color: var(--muted); font-size: 0.9rem; margin: 12px 0 0; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 0.88rem; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Library Management System</h1>
+  <p class="sub">Add books, search the catalogue, and issue or return them. This is the web version of my Java Swing project, and your list is saved in this browser.</p>
+
+  <div class="layout">
+    <section class="panel" aria-labelledby="add-h">
+      <h2 id="add-h">Book details</h2>
+      <label for="bid">Book ID</label>
+      <input type="text" id="bid" autocomplete="off">
+      <label for="btitle">Title</label>
+      <input type="text" id="btitle" autocomplete="off">
+      <label for="bauthor">Author</label>
+      <input type="text" id="bauthor" autocomplete="off">
+      <div class="row">
+        <button id="add">Add book</button>
+        <button id="clear" class="ghost">Clear fields</button>
+      </div>
+      <p id="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="list-h">
+      <h2 id="list-h">Catalogue</h2>
+      <div class="tools">
+        <input type="text" id="search" placeholder="Search by ID, title or author" aria-label="Search by ID, title or author">
+        <button id="showall" class="ghost">Show all</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Title</th><th>Author</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="count" id="count"></p>
+    </section>
+  </div>
+
+  <footer>
+    Built with HTML, CSS and JavaScript by Supraja M. Original Java Swing version:
+    <a href="https://github.com/suprajacse25-cpu/LIBRARY-MANAGEMENT-SYSTEM-">source code on GitHub</a>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  var KEY = "library_books_v1";
+  var books = [];
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { books = JSON.parse(raw); return; }
+    } catch (e) { /* storage unavailable, start with sample data */ }
+    books = [
+      { id: "B101", title: "Wings of Fire", author: "A. P. J. Abdul Kalam", issued: false },
+      { id: "B102", title: "Python Crash Course", author: "Eric Matthes", issued: false },
+      { id: "B103", title: "Clean Code", author: "Robert C. Martin", issued: true }
+    ];
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(books)); } catch (e) { /* ignore */ }
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $("msg");
+
+  function say(text, kind) {
+    msg.textContent = text;
+    msg.className = kind || "";
+  }
+
+  function find(id) {
+    for (var i = 0; i < books.length; i++) if (books[i].id === id) return books[i];
+    return null;
+  }
+
+  function render(list) {
+    var body = $("rows");
+    body.innerHTML = "";
+    if (list.length === 0) {
+      var tr = document.createElement("tr");
+      var td = document.createElement("td");
+      td.colSpan = 5; td.className = "empty";
+      td.textContent = books.length === 0
+        ? "No books yet. Fill in the details and choose Add book."
+        : "No books match your search.";
+      tr.appendChild(td); body.appendChild(tr);
+    }
+    list.forEach(function (b) {
+      var tr = document.createElement("tr");
+      [b.id, b.title, b.author].forEach(function (t) {
+        var td = document.createElement("td"); td.textContent = t; tr.appendChild(td);
+      });
+      var st = document.createElement("td");
+      var span = document.createElement("span");
+      span.className = "status " + (b.issued ? "issued" : "available");
+      span.textContent = b.issued ? "Issued" : "Available";
+      st.appendChild(span); tr.appendChild(st);
+
+      var act = document.createElement("td"); act.className = "actions";
+      var issue = button("Issue", "small", function () { issueBook(b.id); });
+      var ret = button("Return", "small ghost", function () { returnBook(b.id); });
+      var del = button("Delete", "small danger", function () { removeBook(b.id); });
+      issue.disabled = b.issued;
+      ret.disabled = !b.issued;
+      act.appendChild(issue); act.appendChild(ret); act.appendChild(del);
+      tr.appendChild(act);
+      body.appendChild(tr);
+    });
+    $("count").textContent = books.length + (books.length === 1 ? " book" : " books") + " in the library";
+  }
+
+  function button(label, cls, fn) {
+    var b = document.createElement("button");
+    b.textContent = label; b.className = cls; b.addEventListener("click", fn);
+    return b;
+  }
+
+  function current() {
+    var q = $("search").value.trim().toLowerCase();
+    if (!q) return books;
+    return books.filter(function (b) {
+      return b.id.toLowerCase().indexOf(q) > -1 ||
+             b.title.toLowerCase().indexOf(q) > -1 ||
+             b.author.toLowerCase().indexOf(q) > -1;
+    });
+  }
+
+  function clearFields() {
+    $("bid").value = ""; $("btitle").value = ""; $("bauthor").value = "";
+  }
+
+  function addBook() {
+    var id = $("bid").value.trim(), title = $("btitle").value.trim(), author = $("bauthor").value.trim();
+    if (!id || !title || !author) { say("Fill in the book ID, title and author.", "err"); return; }
+    if (find(id)) { say("A book with ID " + id + " already exists. Use a different ID.", "err"); return; }
+    books.push({ id: id, title: title, author: author, issued: false });
+    save(); clearFields(); render(current());
+    say("Added “" + title + "”.", "ok");
+  }
+
+  function issueBook(id) {
+    var b = find(id);
+    if (!b) { say("Book not found.", "err"); return; }
+    if (b.issued) { say("That book is already issued.", "err"); return; }
+    b.issued = true; save(); render(current());
+    say("Issued “" + b.title + "”.", "ok");
+  }
+
+  function returnBook(id) {
+    var b = find(id);
+    if (!b) { say("Book not found.", "err"); return; }
+    if (!b.issued) { say("That book was not issued.", "err"); return; }
+    b.issued = false; save(); render(current());
+    say("Returned “" + b.title + "”.", "ok");
+  }
+
+  function removeBook(id) {
+    var b = find(id);
+    if (!b) { say("Book not found.", "err"); return; }
+    if (!window.confirm("Delete “" + b.title + "” from the library?")) return;
+    books = books.filter(function (x) { return x.id !== id; });
+    save(); render(current());
+    say("Deleted “" + b.title + "”.", "ok");
+  }
+
+  $("add").addEventListener("click", addBook);
+  $("clear").addEventListener("click", function () { clearFields(); say(""); });
+  $("search").addEventListener("input", function () { render(current()); });
+  $("showall").addEventListener("click", function () { $("search").value = ""; render(books); });
+  ["bid", "btitle", "bauthor"].forEach(function (id) {
+    $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") addBook(); });
+  });
+
+  load();
+  render(books);
+})();
+</script>
+</body>
+</html>
